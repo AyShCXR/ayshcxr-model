@@ -261,7 +261,7 @@ EfficientNet 0.791 · DenseNet 0.799 · Rad-DINO 0.792 · **Ensemble 0.809**.
 # PART 9 — KEY DECISIONS & FINDINGS (the "why")
 
 1. **Impression labels, not full-report labels** — the single fix that made CheXpert Plus learnable (0.50 → 0.84).
-2. **Performance is label-limited, not capacity-limited** — 3 architectures converge to ~0.82 because CheXBERT labels agree with radiologists at only F1≈0.44. This is the central scientific finding.
+2. **Label noise caps the ceiling (claim corrected Oct 2026)** — automatic CheXBERT report labels are noisy (published radiologist agreement ~0.80 report-level, ~0.55 image-level), which bounds achievable performance. The earlier framing "label-limited, not capacity-limited — 3 architectures converge because labels agree at F1≈0.44" was **withdrawn**: the 0.44 figure was never measured on our data and the controlled CV shows architecture does matter (Rad-DINO +0.0165 vs reference DenseNet). Reported as a limitation, not a finding.
 3. **Ensembling adds ~+1%** — uncorrelated errors cancel.
 4. **GMP+GAP adds ~+0.5%** on the CNNs.
 5. **Rad-DINO is the most data-efficient** (leads CV) — medical pretraining shines under limited training.
