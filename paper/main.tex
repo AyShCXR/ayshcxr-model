@@ -75,14 +75,23 @@ uncertainty, deep ensembles, clinical decision support
 % ─────────────────────────────────────────────────────────────────────────────
 \section{Introduction}
 
-India has roughly one radiologist per 100{,}000
-people~\cite{chandramohan2023teleradiology}, and far fewer in rural
-primary health centres (PHCs), where chest radiography is the main imaging
-test for tuberculosis, pneumonia, effusion and cardiomegaly. Automated readers
-trained on large public datasets \cite{wang2017chestxray8,irvin2019chexpert}
-could fill part of this gap, but PHC films are frequently technically poor:
-older equipment, briefly trained operators, and patients who cannot hold
-position or hold a breath.
+India faces a significant shortage and uneven distribution of radiologists,
+with around one radiologist for every 100{,}000
+people~\cite{chandramohan2023teleradiology}. The situation in rural areas is
+worse than in urban areas because of a shortage of healthcare facilities and
+diagnostic personnel, and inadequate infrastructure. As a result, people in
+rural areas can face problems in getting timely medical imaging and expert
+diagnosis, and often have to travel to urban or private hospitals, which is
+more costly for them. In rural areas, chest X-rays are taken in community
+health centres, sub-district hospitals and district hospitals, and are used to
+check for tuberculosis, pneumonia, cardiomegaly, pleural effusion and other
+conditions. AI trained on large public
+datasets~\cite{wang2017chestxray8,irvin2019chexpert} can help here by reading
+the X-ray quickly and supporting the doctor, so that patients can be treated
+faster. However, X-rays from rural areas are often of poor quality, because
+the machines are outdated, the people taking the X-ray are not always trained
+enough to take a good X-ray, and patients cannot always cooperate, for example
+by holding their position or their breath.
 
 A technical fault does not simply add noise; it can \emph{manufacture} or
 \emph{hide} specific findings. Rotation widens the projected cardiac
