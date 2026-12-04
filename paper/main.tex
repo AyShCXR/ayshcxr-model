@@ -5,7 +5,7 @@
 % RULE FOR THIS DRAFT: no result number is typed by hand from memory. Every
 % \TBD{} is filled only from a results/*.csv file, and the source is noted in a
 % comment next to it.
-\documentclass[conference]{IEEEtran}
+\documentclass[conference,letterpaper]{IEEEtran}
 \IEEEoverridecommandlockouts
 \usepackage{cite}
 \usepackage{amsmath,amssymb}
@@ -159,9 +159,11 @@ finding $f$ combines the mean Monte-Carlo-dropout spread within models
 u_f = \sqrt{\bar{\sigma}_{\text{within},f}^{2} + \sigma_{\text{between},f}^{2}} .
 \end{equation}
 A finding is reported positive when its calibrated probability exceeds a
-per-finding threshold set at a target specificity on 300 healthy NIH films.
-The 420 test films that also appear in that tuning sample are excluded from
-every evaluation below.
+per-finding threshold set at a target specificity on 300 healthy NIH films;
+a further sample of up to 70 positive films per finding is drawn for the
+accompanying sensitivity report, so 1{,}274 films in total touch threshold
+tuning. The 420 of these tuning films that also fall in the NIH test split are
+excluded from every evaluation below.
 
 \subsection{Film quality assessment}
 Three checks are computed from image statistics, without any extra network:
@@ -321,9 +323,16 @@ patient-bootstrap intervals. Mapped findings carry the significant drops.}
 % ─────────────────────────────────────────────────────────────────────────────
 \section{Discussion and Limitations}\label{sec:limits}
 \begin{itemize}
-\item \textbf{Synthetic faults.} The controlled experiment uses simulated
-degradations; the real-film analysis is observational and can be confounded
-by patient acuity even within a view position.
+\item \textbf{Synthetic faults and quality grading.} The controlled experiment
+uses simulated degradations. Evidence that the policy transfers to \emph{naturally}
+degraded films comes from the observational real-film analysis
+(Section~\ref{sec:results}), where the mapped findings carry the loss of
+discrimination; that analysis, however, flags films with the quality module
+itself rather than an independent quality grade, and can be confounded by
+patient acuity even within a view position. Matched-coverage error rates on
+naturally degraded films scored by an independent quality grade --- which
+neither NIH ChestX-ray14 nor VinDr-CXR currently provides --- are left to
+future work.
 \item \textbf{Heuristic quality module.} The checks are image statistics, not
 anatomical landmark detection. The rotation check responds to any left--right
 asymmetry, including large effusions and collapse, so on real films a rotation
@@ -349,6 +358,19 @@ we exploit is that image quality and model uncertainty are different quantities,
 and selective prediction has so far tracked only the latter. The policy attaches
 to any frozen classifier and needs only a few hundred unlabelled local films to
 calibrate, which suits the primary-care setting it targets.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section*{Acknowledgment}
+The authors conceived and directed this work, including the selection of the
+research problem, the design of the view detection and the film-acceptance
+(quality-gating) module, the validation protocol used to establish the
+reliability of the models, and the selection of the research gap addressed here,
+informed by an AI-assisted literature survey. Anthropic's Claude was used
+as a coding assistant to implement the authors' designs, to survey related
+literature, and to assist in drafting and formatting the manuscript text and
+figures. The authors verified
+all methods against the cited literature, reviewed all generated code and text,
+and take full responsibility for the content.
 
 \bibliographystyle{IEEEtran}
 \bibliography{refs}
