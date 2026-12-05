@@ -125,30 +125,45 @@ degrade, controlled for view position.
 \section{Related Work}
 
 \textbf{Selective prediction for chest X-rays.} Aperstein et
-al.~\cite{aperstein2025rejection} add entropy- and confidence-interval-based
-rejection to a DenseNet-121 classifier with global or class-specific
-thresholds. Their rejection signal is model uncertainty only. We use their
-setting as the baseline that our policy extends.
+al.~\cite{aperstein2025rejection} built a DenseNet-121 classifier that checks
+how sure it is about its own prediction using two methods, entropy and
+confidence intervals. If the uncertainty crosses a set limit, called a
+threshold, which is either one limit for all findings or a separate limit for
+each finding, the model does not give an answer. However, it does not check
+the quality of the X-ray, so on a blurry or unclear image the model may still
+give an answer simply because it is confident. We use their method as the
+baseline and compare it with our method, which also checks whether the
+quality of the X-ray is good enough to support each finding.
 
-\textbf{Quality gating.} Diabetic-retinopathy screening systems routinely
-reject a whole image as ``ungradable''. TRUST-CXR \cite{salam2026trustcxr}
-combines image-quality metrics with calibrated DenseNet-121 outputs in a
-reliability-aware workflow for a single task, tuberculosis. In both cases the
-decision is made for the whole image. Ours is made per finding in a
-multi-label reader, so a fault that corrupts cardiac size does not suppress an
-unrelated pneumothorax.
+\textbf{Quality gating.} Diabetic-retinopathy screening systems reject the
+entire image as ``ungradable'' when its quality is bad, so that a new image
+can be taken. Similarly, TRUST-CXR \cite{salam2026trustcxr} checks image
+quality to decide whether its prediction for a single disease, tuberculosis,
+can be trusted. Both make one decision for the whole image, not separate
+decisions for different findings. Our method instead decides separately for
+each of the 14 findings. For example, if an X-ray is rotated, it may be
+difficult to tell whether the heart is enlarged, but a nodule can still be
+assessed: our method withholds the answer about the enlarged heart but still
+reports the nodule, so useful information is not lost.
 
-\textbf{Quality-aware diagnosis.} Che et al.~\cite{che2023qualityaware} use
-image-quality labels during \emph{training} to make diagnosis more robust to
-degradation. Zhu et al.~\cite{zhu2026lowquality} train report generators to be
-quality-agnostic. Both change the model. Our policy abstains instead, needs no
-retraining, and applies to any frozen classifier.
+\textbf{Quality-aware diagnosis.} Che et al.~\cite{che2023qualityaware} give
+image-quality information to the model during training, whereas Zhu et
+al.~\cite{zhu2026lowquality} train models to write radiology reports even
+when the image quality is bad. Both have to change and retrain the model,
+which requires a lot of data, computing power and time. Our method does not
+change the existing model. It works as an extra layer on top of an already
+trained (frozen) model and decides which answers should be given and which
+should be held back, so hospitals can use it without retraining.
 
-\textbf{Chest X-ray technical assessment.} Deep and classical methods estimate
-rotation \cite{sun2024rotation} and overall technical adequacy
-\cite{meng2022cxrquality} for quality assurance and retake decisions. These
-estimators are complementary to our work: any of them could replace our
-lightweight quality module as the input to the abstention policy.
+\textbf{Chest X-ray technical assessment.} Sun et
+al.~\cite{sun2024rotation} measure how much the patient was rotated when the
+X-ray was taken, and Meng et al.~\cite{meng2022cxrquality} check the overall
+technical quality of the X-ray. Both help hospitals decide whether an X-ray is
+good enough or needs to be taken again. These tools are not competitors to our
+work: they check image quality, while our method uses that information to
+decide whether the model should give an answer. Any of them could replace our
+current quality checker, so our method can benefit as better quality-checking
+tools are developed.
 
 % ─────────────────────────────────────────────────────────────────────────────
 \section{Method}
