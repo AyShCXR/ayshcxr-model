@@ -13,15 +13,22 @@
 # random_state=5. Positives are drawn for every NIH finding (the tuner skips a few
 # it cannot diagnose), which can only exclude MORE films, never fewer.
 
+import json
+import os
 import pandas as pd
 
 NIH = ["Atelectasis", "Cardiomegaly", "Effusion", "Infiltration", "Mass",
        "Nodule", "Pneumonia", "Pneumothorax", "Consolidation", "Edema",
        "Emphysema", "Fibrosis", "Pleural Thickening", "Hernia"]
 
+CACHED_JSON = "results/threshold_tuning_films.json"
+
 
 def threshold_tuning_films(labels_csv="data/nih_full_labels.csv"):
     """Set of 'Image Index' values used by reports/tune_thresholds.py."""
+    if not os.path.exists(labels_csv) and os.path.exists(CACHED_JSON):
+        with open(CACHED_JSON, encoding="utf-8") as f:
+            return set(json.load(f)["films"])
     df = pd.read_csv(labels_csv)
     df["n"] = df[NIH].sum(axis=1)
     used = set(df[df.n == 0].sample(300, random_state=5)["Image Index"])
