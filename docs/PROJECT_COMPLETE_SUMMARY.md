@@ -119,10 +119,11 @@ Rad-DINO (`microsoft/rad-dino`, a medical vision transformer pretrained on 838K 
 | EfficientNet-B4 (380px) | 0.8164–0.8178 |
 | **Ensemble (avg of 3)** | **0.8367** |
 
-**Key finding:** three very different architectures cluster within 0.006 AUC → performance is **label-noise-limited (CheXBERT F1≈0.44 ceiling), not capacity-limited.**
+~~**Key finding:** three very different architectures cluster within 0.006 AUC → performance is label-noise-limited (CheXBERT F1≈0.44 ceiling), not capacity-limited.~~
+**Withdrawn (Oct 2026):** the F1≈0.44 figure was never measured (published CheXBERT agreement is ~0.80 report-level / ~0.55 image-level), and the controlled CV shows a 0.044 spread across architectures, so they do not converge. Only a mild diminishing-returns observation (+0.006 from the head/pooling change) survives; see `reports/label_ceiling.py`.
 
 ## 3.5 Research-paper analysis
-The user shared a 9-paper research synthesis PDF. The highest-ROI, low-risk improvement identified: **GMP+GAP dual pooling** (Paper 4 — ablation-proven ~+1% on NIH; GAP captures diffuse findings, GMP captures focal ones like nodules/pneumothorax). Other techniques (CLIP/contrastive/metric losses) deferred as too expensive for the deadline. The **label-ceiling F1=0.44** finding (Papers 2 & 6) became the central explanatory citation.
+The user shared a 9-paper research synthesis PDF. The highest-ROI, low-risk improvement identified: **GMP+GAP dual pooling** (Paper 4 — ablation-proven ~+1% on NIH; GAP captures diffuse findings, GMP captures focal ones like nodules/pneumothorax). Other techniques (CLIP/contrastive/metric losses) deferred as too expensive for the deadline. The **label-ceiling F1=0.44** finding (Papers 2 & 6) became the central explanatory citation. *(Later withdrawn: the figure was not measured by us and does not match the published literature. See §3.4 note.)*
 
 ---
 
@@ -260,7 +261,7 @@ EfficientNet 0.791 · DenseNet 0.799 · Rad-DINO 0.792 · **Ensemble 0.809**.
 # PART 9 — KEY DECISIONS & FINDINGS (the "why")
 
 1. **Impression labels, not full-report labels** — the single fix that made CheXpert Plus learnable (0.50 → 0.84).
-2. **Performance is label-limited, not capacity-limited** — 3 architectures converge to ~0.82 because CheXBERT labels agree with radiologists at only F1≈0.44. This is the central scientific finding.
+2. **Label noise caps the ceiling (claim corrected Oct 2026)** — automatic CheXBERT report labels are noisy (published radiologist agreement ~0.80 report-level, ~0.55 image-level), which bounds achievable performance. The earlier framing "label-limited, not capacity-limited — 3 architectures converge because labels agree at F1≈0.44" was **withdrawn**: the 0.44 figure was never measured on our data and the controlled CV shows architecture does matter (Rad-DINO +0.0165 vs reference DenseNet). Reported as a limitation, not a finding.
 3. **Ensembling adds ~+1%** — uncorrelated errors cancel.
 4. **GMP+GAP adds ~+0.5%** on the CNNs.
 5. **Rad-DINO is the most data-efficient** (leads CV) — medical pretraining shines under limited training.

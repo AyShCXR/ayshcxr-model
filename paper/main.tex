@@ -1,0 +1,475 @@
+% main.tex — AyShCXR, AIDL-HCSY 2027 (IEEE conference format, max 6 pages)
+% Compile on Overleaf: upload the paper/ folder as a zip, set main.tex as the
+% main document, press Recompile.
+%
+% RULE FOR THIS DRAFT: no result number is typed by hand from memory. Every
+% \TBD{} is filled only from a results/*.csv file, and the source is noted in a
+% comment next to it.
+\documentclass[conference,letterpaper]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{url}
+
+% visible placeholder: anything red is NOT finished
+\newcommand{\TBD}[1]{\textcolor{red}{[#1]}}
+
+% conference rule: no headers, footers or page numbers
+\pagestyle{empty}
+
+\begin{document}
+
+\title{Withholding What the Film Cannot Support:\\
+Quality-Conditioned Per-Finding Abstention for\\
+Multi-Label Chest X-Ray Triage}
+
+% Metadata cannot be changed after final submission: confirm names, order,
+% affiliations and whether mentors are co-authors before submitting.
+\author{
+\IEEEauthorblockN{Subhrakant Sethi}
+\IEEEauthorblockA{\textit{Department of Biotechnology} \\
+\textit{Thapar Institute of Engineering and Technology}\\
+Patiala, India \\
+ssethi\_btech24@thapar.edu}
+\and
+\IEEEauthorblockN{Ayush Singh}
+\IEEEauthorblockA{\textit{Department of Biotechnology} \\
+\textit{Thapar Institute of Engineering and Technology}\\
+Patiala, India \\
+asingh3\_btech24@thapar.edu}
+}
+
+\maketitle
+\thispagestyle{empty}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\begin{abstract}
+X-rays in rural health centres are often bad because they may be rotated, too
+dark, too bright or blurry. This is dangerous because the AI can confidently
+give a wrong answer; for example, when the patient is turned, the X-ray can make
+the heart appear enlarged even when it is not. The old methods hold back an
+answer only when the model is uncertain, but a bad X-ray can still make the AI
+give a confident but incorrect answer. Our method first measures the quality of
+the X-ray, then holds back only the findings affected by the detected fault, and
+it does not need retraining. We tested it on four AI models (DenseNet-121,
+EfficientNet-B4, RAD-DINO and an NIH-trained DenseNet) using NIH ChestX-ray14
+test X-rays that we deliberately damaged. The old method caught 4\% of the
+mistakes caused by the damage, but our method caught 36\%, while both showed
+91\% of the answers. Our method also brought the error rate down from 0.233 to
+0.212 on held-out X-rays. On 25{,}176 real X-rays, the AI performed worse mostly
+on the findings linked to the faults detected by our quality module: on PA
+X-rays, 5 of 12 predicted finding--fault pairs showed a significant drop,
+compared with only 1 of 26 of the other pairs (Fisher $p=0.008$). Our method is
+useful because it requires no retraining and can work with any frozen AI
+classifier.
+\end{abstract}
+
+\begin{IEEEkeywords}
+chest radiography, selective prediction, abstention, image quality,
+uncertainty, deep ensembles, clinical decision support
+\end{IEEEkeywords}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Introduction}
+
+India faces a significant shortage and uneven distribution of radiologists, with
+around one radiologist for every 100{,}000
+people~\cite{chandramohan2023teleradiology}. The situation in rural areas is
+worse than in urban areas because of a shortage of healthcare facilities and
+diagnostic personnel, and inadequate infrastructure. As a result, people in rural
+areas can face problems in getting timely medical imaging and expert diagnosis,
+and often have to travel to urban or private hospitals, which is more costly for
+them. In rural areas, chest X-rays are taken in community health centres,
+sub-district hospitals and district hospitals, and are used to check for
+tuberculosis, pneumonia, cardiomegaly, pleural effusion and other conditions. AI
+trained on large public datasets~\cite{wang2017chestxray8,irvin2019chexpert} can
+help here by reading the X-ray quickly and supporting the doctor, so that
+patients can be treated faster. However, X-rays from rural areas are often of
+poor quality, because the machines are outdated, the people taking the X-ray are
+not always trained enough to take a good X-ray, and patients cannot always
+cooperate, for example by holding their position or their breath.
+
+A bad X-ray is not just noisy; it can be much worse. X-rays help us detect
+disease, so a bad one can lead to a wrong diagnosis and be a threat to the
+patient. A fault in an X-ray can do two things: it can create a fake disease or
+hide a real one. For example, if the patient is rotated at an angle while the
+X-ray is taken, the heart shadow can look wider than normal, and the X-ray may
+suggest cardiomegaly even when the heart is perfectly fine, which is a fake
+disease. Similarly, if there is over-penetration while taking the X-ray, small
+nodules can get washed out and a real nodule can be missed, which is a hidden
+disease. The AI does not know that the X-ray is bad, because it learns only from
+the X-rays it is trained on; unless it has learned these conditions, it can
+predict wrongly on a badly taken X-ray.
+
+The usual safety method is called selective
+prediction~\cite{geifman2017selective}, which means that the AI can say it does
+not know when it cannot give a proper prediction; it has also been used for
+chest X-rays~\cite{aperstein2025rejection}. However, it does not work well on
+bad X-rays, because being unsure and the X-ray being genuinely bad are two
+different things. If the X-ray is misleading, the AI can predict the disease
+wrongly, and all four models in the ensemble can agree on that wrong answer,
+because they all see the same misleading X-ray. Heng and
+Soh~\cite{heng2026abstain} showed a similar problem mathematically in general,
+for covariate shift, which means that the images the AI sees in real use are
+different from the images it was trained on.
+
+\textbf{Contributions.}
+\begin{itemize}
+\item Our method checks the quality of the X-ray (whether the patient is turned,
+or the X-ray is too dark, too bright or blurry) and holds back only the diseases
+that the fault can spoil, without retraining the AI. For example, on a turned
+X-ray, ``enlarged heart'' is held back, but ``nodule'' is still reported.
+\item We damaged X-rays on purpose and compared our method with the old method,
+which holds back the answer when the AI is unsure, whereas our method holds back
+the answer when the X-ray is bad. We did this on four AI models working
+together. To keep it fair, we split the X-rays into two piles: Pile~A, where
+we chose the best rule, and Pile~B, where the chosen rule was tested on
+different X-rays, and all our results come from Pile~B.
+\item On real NIH X-rays, we checked whether real bad X-rays cause the same
+problems that we listed, making the AI worse at finding the specific diseases,
+and we found that it does, mainly on PA X-rays. We checked PA and AP X-rays
+separately because AP X-rays are taken with a portable machine when patients are
+bedridden and usually sicker. Mixing them would make it hard to tell whether the
+AI got worse because of the bad X-ray or because the patient was sicker.
+\end{itemize}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Related Work}
+
+\textbf{Selective prediction for chest X-rays.} Aperstein et
+al.~\cite{aperstein2025rejection} built an AI that checks how unsure it is about
+its own prediction using two methods, entropy and confidence intervals. It does
+not directly check the technical quality of the X-ray, such as whether the image
+is blurry, rotated, too dark or too bright. We use their approach as a baseline
+to compare with our own method.
+
+\textbf{Quality gating.} Eye-screening systems for diabetic retinopathy reject
+the entire image if its quality is not good enough for diagnosis. Similarly,
+TRUST-CXR~\cite{salam2026trustcxr} uses image quality to decide whether its
+tuberculosis prediction can be trusted. Both systems make decisions at the
+whole-image level rather than making separate decisions for different findings.
+Our method does not reject the entire X-ray just because it has a quality
+problem. Instead, it withholds only the findings that can be affected by that
+particular quality problem. For example, if a patient is rotated while the X-ray
+is taken, the heart can appear larger than it actually is, causing the AI to
+incorrectly predict cardiomegaly. According to our fault-to-finding map,
+however, rotation does not directly affect nodule detection. Therefore, our
+system can withhold the positive cardiomegaly prediction while still reporting
+the nodule prediction, provided it passes the other checks.
+
+\textbf{Quality-aware diagnosis.} Che et al.~\cite{che2023qualityaware} use
+information about image quality during training so that the AI learns to make
+better predictions even when the X-rays are of poor quality. Zhu et
+al.~\cite{zhu2026lowquality} train the AI to generate radiology reports that are
+less affected by differences in image quality. Both make changes to the AI model
+during training, and their main focus is to make the AI itself better at
+handling poor-quality images. Our approach does not require a hospital to
+retrain its existing AI model. If a hospital already has an AI system for
+detecting diseases from chest X-rays, our method can be added on top of it: the
+original AI continues making predictions, while our method checks which
+predictions should be reported and which should be withheld. This reduces the
+need for additional training data, computational power, time and money, although
+the quality-checking thresholds still need to be calibrated using local X-ray
+images.
+
+\textbf{Chest X-ray technical assessment.} Sun et al.~\cite{sun2024rotation}
+measure how much the patient's chest is rotated in an X-ray image, and Meng et
+al.~\cite{meng2022cxrquality} check the overall technical quality of a chest
+X-ray to determine whether it is technically adequate. Both focus on identifying
+quality problems in X-ray images. They are not direct competitors to our work;
+instead, their methods could help improve our system. Their tools focus on
+detecting quality problems, whereas our method focuses on deciding which disease
+predictions should be withheld because of those problems. For example, if Sun's
+method can detect rotation more accurately than our current quality-checking
+module, we could replace our rotation detector with their method without
+changing our abstention policy, which could improve the overall reliability of
+our system.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Method}
+
+\subsection{Classifier ensemble and uncertainty}
+We use four already-trained (frozen) AI models working together:
+DenseNet-121~\cite{huang2017densenet} and EfficientNet-B4~\cite{tan2019efficientnet},
+both with dual average/max pooling, and RAD-DINO~\cite{perezgarcia2025raddino},
+all three trained on the CheXpert Plus dataset~\cite{chambon2024chexpertplus}, along with
+another DenseNet-121 trained on the NIH ChestX-ray14
+dataset~\cite{wang2017chestxray8}. To combine their predictions, we first line up
+their outputs by standard disease name and take a weighted average, giving more
+weight to models with a higher validation AUC. Because raw AI scores can be
+over-confident or under-confident, we then adjust each disease's score
+separately using per-finding temperature scaling~\cite{guo2017calibration} to
+keep the probabilities realistic.
+
+For each disease $f$, we measure two kinds of uncertainty: first, the
+uncertainty within each model, which is the average spread in a model's
+prediction when it is run multiple times with Monte-Carlo
+dropout~\cite{gal2016dropout}; and second, the disagreement between the models,
+which measures how much the four models' average predictions differ from one
+another across the ensemble~\cite{lakshminarayanan2017ensembles}. We combine both
+into one uncertainty score using:
+\begin{equation}
+u_f = \sqrt{\bar{\sigma}_{\text{within},f}^{2} + \sigma_{\text{between},f}^{2}} .
+\end{equation}
+We decide that a disease is positive when its calibrated probability passes a
+fixed cutoff chosen for that disease to reach a target specificity on 300
+healthy NIH X-rays. Another sample of up to 70 positive X-rays per disease is
+included for the accompanying sensitivity report, so 1{,}274 X-rays in total
+are used in this cutoff-tuning step. To keep testing fair, we exclude the 420
+tuning X-rays that also appear in the NIH test split from every evaluation in
+the paper so that no test image is used twice.
+
+\subsection{Film quality assessment}
+Without using any extra neural network, our module computes three checks
+directly from image statistics: \emph{rotation} (checking whether the left and
+right lungs have uneven darkness around an estimated center line),
+\emph{exposure} (checking mean brightness, contrast, and clipped pixels to spot
+films that are too bright, too dark, or low-contrast), and \emph{sharpness}
+(measuring blurriness using the variance of the Laplacian). Together, these three
+checks flag quality problems in an X-ray so we know which predictions may not
+be reliable.
+
+We set the initial cutoffs using population percentiles from 400 real VinDr-CXR
+X-rays: the \emph{warn} level is placed around the 5th/95th percentile, and the
+\emph{severe} level around the 1st/99th percentile. A fourth check, inspiration
+depth, was turned off because the simple rule often mistook the image border for
+the diaphragm. Also, because the rotation check looks for left--right
+differences, a large disease on one side of the chest can trigger it even when
+the patient is not rotated; we discuss this further in Section~\ref{sec:limits}.
+
+Because these image statistics depend on the X-ray machine and processing
+pipeline, the VinDr cutoffs do not transfer directly between sites: when applied
+unchanged to NIH X-rays, the sharpness check flags 40\% of them. To fix this, we
+recalculate the cutoffs using the same percentile rule on unlabelled training
+X-rays from the new dataset, which is also how a clinic would calibrate the
+module at deployment. This brings the sharpness flag rate down to around 3\%.
+
+\subsection{Fault-to-finding map}
+Based on standard radiographic reasoning, we link each quality check $c$ to the
+specific diseases $A(c)$ it can distort: rotation affects cardiac size,
+mediastinal width, effusion, atelectasis, and pneumothorax; exposure affects
+nodule, mass, infiltration, pneumothorax, and emphysema; and blur (sharpness)
+affects nodule, mass, and fibrosis. For a given X-ray, if more than one quality
+check affects the same disease $f$, we assign the worst severity level among its
+linked checks, $s_f = \max\{\text{sev}(c) : f \in A(c)\}$, or \emph{none} if all
+linked checks pass. This fault-to-disease map is decided and fixed beforehand;
+later, in Section~\ref{sec:results}, we test it on real X-rays by checking
+whether each fault actually reduces the model's discrimination (AUC) on those
+mapped diseases.
+
+\subsection{Abstention policies}
+Let $p_f$ be the calibrated probability and $u_f$ the uncertainty.
+\begin{itemize}
+\item \textbf{Uncertainty-only} (baseline): hold back an answer when the AI is
+highly uncertain ($u_f \ge 0.16$), or when it is moderately uncertain
+($u_f \ge 0.10$) about a borderline prediction ($0.35 \le p_f \le 0.65$).
+\item \textbf{Quality, all calls}: also hold back an answer if the quality
+problem $s_f$ is severe, or if $s_f$ is at the warn level and the prediction
+$p_f$ is borderline ($0.35 \le p_f \le 0.65$).
+\item \textbf{Quality, positive calls}: apply this quality rule only when the AI
+predicts the disease is positive---that is, withhold a positive result that the
+X-ray cannot support and report it as ``cannot confirm on this film''.
+\end{itemize}
+None of these cutoffs were fitted to the evaluation data; all thresholds were
+fixed in the deployed code before the experiments started.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Experiments}
+
+\subsection{Controlled degradations}
+We took 395 NIH ChestX-ray14 test X-rays and spoiled each in 4 ways: too dark,
+too bright, blurry and rotated. Each was tested at 2 strengths: light and
+strong. An \emph{induced error} is when the AI gives the right answer on the
+original X-ray but a wrong answer after it is damaged. For each method we
+measured coverage (how many answers the doctor still gets to see), residual
+risk (how many of the answers still shown are wrong) and induced errors caught
+(how many mistakes caused by damage the method manages to hide). Both methods
+must show the same coverage so that the comparison is fair; otherwise, a method
+hiding more answers could look better just because it hides more. The X-rays
+were split at random into two piles: Pile~A was used to decide which rule to
+use, using a rule decided in advance, while Pile~B was used to test that rule
+and get the final results. To check whether the results stay consistent,
+bootstrap randomly re-picks the X-rays 1000 times and recalculates the results.
+We re-pick whole X-rays because the 14 findings from one X-ray are connected.
+
+\subsection{Real films}
+We compared the AI's performance on flagged X-rays against clean X-rays, using
+AUC, on all 25{,}176 NIH test X-rays. PA and AP were kept separate because AP
+X-rays are often taken of sicker patients, which could affect the results. We
+re-picked patients during bootstrap because one patient can have multiple
+X-rays, and those X-rays are related.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Results}\label{sec:results}
+
+\begin{table}[t]
+\caption{Abstention policies on held-out films (Pile~B, 198 films, controlled
+degradations, site-calibrated quality thresholds). ``Induced caught'' is out of
+556 degradation-induced errors; ``Unc.\ @ cov.'' is uncertainty-ranked
+abstention at the same coverage. ``Clean abst.'' is the fraction of findings
+withheld on undegraded films.}
+\label{tab:policies}
+\centering
+\setlength{\tabcolsep}{4pt}%
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+Policy & Cov. & Risk & Ind.\ caught & Unc.\ @ cov. & Clean abst. \\
+\midrule
+None               & 1.000 & 0.233 & 0   & --  & 0.000 \\
+Uncertainty-only   & 0.951 & 0.240 & 15  & 12  & 0.047 \\
+Quality, all       & 0.716 & 0.252 & 245 & 104 & 0.081 \\
+Quality, positive  & 0.954 & 0.205 & 190 & 11  & 0.014 \\
+Combined, all      & 0.677 & 0.261 & 255 & 127 & 0.126 \\
+\textbf{Combined, positive} & \textbf{0.907} & \textbf{0.212} & \textbf{201} & 22 & 0.060 \\
+\bottomrule
+\end{tabular}}
+% source: results/quality_policy_records_site_summary.csv (split == "B")
+\end{table}
+
+\subsection{Controlled degradations}
+On the 198 held-out X-rays (Pile~B), the four artificial faults caused 556 new
+mistakes. Table~\ref{tab:policies} lists every rule at its normal cutoff, and
+two main findings stand out.
+
+First, \textbf{holding back answers based on uncertainty barely catches
+damage-caused mistakes.} Even at 95\% coverage, the uncertainty-only rule
+caught only 15 out of 556 mistakes, and the error rate among shown answers
+increased to 0.240, compared to 0.233 when all answers were shown---because the
+predictions it hid were not the ones broken by poor image quality.
+Figure~\ref{fig:policies} shows this directly: ranking by uncertainty stays below
+the random-guessing line at every coverage level, meaning it performs worse than
+chance at spotting mistakes caused by damaged X-rays.
+
+Second, \textbf{holding back only the positive predictions that the X-ray
+cannot support both catches these mistakes and lowers the error rate.} The rule
+selected on Pile~A by the preset selection rule was ``Combined, positive'', which
+uses both uncertainty and quality checks but only holds back positive disease
+predictions. When tested on held-out Pile~B, it still showed 90.7\% of the
+answers, caught 201 out of 556 mistakes (compared to only 22 caught by
+uncertainty-ranking at the same coverage), and reduced the error rate from 0.233
+to 0.212---a drop of $-0.021$ (95\% CI $[-0.025,-0.017]$, film-level bootstrap).
+On clean X-rays, it held back only 6.0\% of the answers. The difference with the
+``all calls'' rules explains why this works: holding back every affected
+prediction (``Quality, all'') pushes the error rate up from 0.233 to 0.252,
+because most diseases are still absent even on a damaged X-ray, so most of those
+predictions are correct negatives. By holding back only positive predictions, we
+remove the false positives caused by the damage while keeping those correct
+negative answers. Looking at each type of damage separately, our rule worked best
+on exposure and blur and was weakest on rotation, catching only 6 out of 59
+mistakes caused by mild rotation and 9 out of 74 mistakes caused by full
+rotation. This happened because our underlying quality checks were better at
+detecting exposure and blur problems than rotation problems. When we repeated
+the test using the original VinDr cutoffs instead of the site-calibrated ones,
+the results were almost the same.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/fig_policies}
+\caption{Degradation-induced errors caught versus coverage on held-out films.
+The curve is uncertainty-ranked abstention swept over all coverages; markers are
+the fixed policies. Uncertainty ranking lies below the random-abstention
+diagonal; the quality policies lie well above it.}
+\label{fig:policies}
+\end{figure}
+
+\subsection{Real films}
+We tested 25{,}176 real NIH test X-rays, of which 7{,}781 were flagged by at
+least one quality check, and compared each disease's AUC between flagged and
+clean X-rays within the same view. On PA X-rays, the drops in performance
+appeared mainly in the diseases predicted by our fault map: 5 out of 12 mapped
+disease--fault pairs showed a significant AUC drop, compared with only 1 out of
+26 unmapped pairs (Fisher one-sided $p=0.008$). As shown in Fig.~\ref{fig:real},
+the biggest drops were for nodule under exposure ($0.715\!\to\!0.611$) and blur
+($0.715\!\to\!0.555$), and for atelectasis ($0.80\!\to\!0.62$), effusion
+($0.85\!\to\!0.76$), and pneumothorax ($0.88\!\to\!0.75$) under the rotation
+check. Using the original VinDr cutoffs showed a similar pattern on PA X-rays
+($p=0.04$). We also openly report two negative results where our method did not
+show the expected effect: on AP X-rays, the difference did not reach statistical
+significance ($p=1.0$), likely because AP views are portable studies taken for
+more seriously ill patients; and the rotation check did not cause the expected
+false positive results for cardiomegaly, which matches the fact that our check
+measures left--right asymmetry in the image rather than true body rotation.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{figs/fig_real_pa}
+\caption{Per-finding AUC drop (clean $-$ flagged) on real PA test films, by
+quality check. Filled markers are findings the check is mapped to; bars are 95\%
+patient-bootstrap intervals. Mapped findings carry the significant drops.}
+\label{fig:real}
+\end{figure*}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Discussion and Limitations}\label{sec:limits}
+\begin{itemize}
+\item \textbf{Synthetic faults and quality grading.} The fake-damage test is a
+weakness because the damage was made by the computer deliberately; in a
+real-life situation, X-rays are just bad in their own ways, and they might behave
+differently. The real X-ray test has two weak points. The first is that our
+checker, which decides which X-rays are bad, is not checked by any radiologist,
+so if the checker makes mistakes, the test inherits those mistakes. The second is
+that sicker patients can still mix into the results, even when PA and AP X-rays
+are checked separately, because a sicker patient's X-ray may be harder for the AI
+to read, whatever its quality. To properly test our method, we need real X-rays
+whose quality has been graded by experts. NIH and VinDr do not have such grades,
+so we leave this to future work.
+\item \textbf{Heuristic quality module.} Our checker only uses simple image
+measurements, so the rotation check can be fooled by disease: it only looks at
+whether the right and left sides look different, and some diseases can make one
+side look different, for example a large effusion or a collapsed lung. So on real
+patients' X-rays, a rotation flag might just be the disease, not a turned
+patient.
+\item \textbf{Labels.} The labels in the NIH dataset were not made by doctors
+looking at each X-ray; they were made by a computer program that read the
+doctors' written reports, so some of them might be
+wrong~\cite{smit2020chexbert,jain2021visualchexbert}. Every error number in our
+paper depends on these labels, so there is some uncertainty in all of them.
+\item \textbf{Coverage cost.} When our method holds back an answer, the doctor
+has to check for the disease themselves, which means they have more work. For
+this reason, we also reported how often our method holds back answers on good
+X-rays.
+\item \textbf{Not a diagnostic device.} Our system is not a medical device; it
+is a decision support tool. It helps the doctor and does not replace them, and we
+have not yet tested it in real rural hospitals with real patients in real time.
+\end{itemize}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Conclusion}
+We developed a method that works with existing AI models without retraining
+them. It checks each disease separately, and if the X-ray quality is not good
+enough to confirm a particular disease, it withholds that positive prediction.
+When we tested our method on intentionally damaged X-rays, it caught almost ten
+times more mistakes than the uncertainty-based method while reporting the same
+share of findings, and it also reduced the error rate among the reported
+findings. On real X-rays, poor image quality mainly affected the diseases we
+expected it to affect, particularly in PA-view images; for example, blurriness
+made it harder for the AI to detect nodules. The main idea behind our research
+is that an AI being confident about its answer does not mean the X-ray is good
+enough to support that answer, so instead of relying only on the AI's
+uncertainty, we also consider the quality of the X-ray. Hospitals do not need to
+train a new AI model: they can use their existing model and need only a few
+hundred local X-rays, without doctors having to label them manually, to
+calibrate the quality checks. This makes our approach practical for rural
+healthcare centres with limited resources.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section*{Acknowledgment}
+The authors conceived and directed this work, including the selection of the
+research problem, the design of the view detection and the film-acceptance
+(quality-gating) module, the validation protocol used to establish the
+reliability of the models (developed with assistance from Claude), and the
+selection of the research gap addressed here, informed by an AI-assisted
+literature survey. Anthropic's Claude was used as a coding assistant to
+implement the authors' designs, to survey related literature, and to assist in
+drafting and formatting the manuscript text and figures. The authors verified
+all methods against the cited literature, reviewed all generated code and text,
+and take full responsibility for the content.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
