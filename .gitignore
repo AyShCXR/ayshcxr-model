@@ -45,11 +45,15 @@ data/test_cases/
 nohup.out
 ayshcxr_report_*.txt
 
-# KEEP these — the app reads them at startup and will not work without them:
-#   results/calibration.json         per-disease temperature scaling
-#   results/disease_thresholds.json  per-finding decision thresholds
-#   results/finding_baselines.json   baselines for salience ranking
+# KEEP these — runtime configs AND the paper's summary/record CSVs:
+#   results/calibration.json                per-disease temperature scaling
+#   results/disease_thresholds.json         per-finding decision thresholds
+#   results/finding_baselines.json          baselines for salience ranking
+#   results/quality_thresholds_nih.json     site-calibrated quality thresholds
+#   results/quality_policy_*.csv            Table I & policy-curve caches/summaries
+#   results/real_quality_*.csv              real-film PA/AP quality & AUC-drop results
 !results/*.json
+!results/*.csv
 
 # ── Secrets — never commit ──────────────────────────────────────────────────
 # GitHub is scraped for these within minutes of a push.

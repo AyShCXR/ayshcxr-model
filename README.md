@@ -1,8 +1,10 @@
 # AyShCXR
 
-**Multi-label chest X-ray screening for rural Primary Health Centres, with per-finding reliability validation.**
+**Multi-label chest X-ray screening for rural Primary Health Centres, with quality-conditioned per-finding abstention.**
 
-Subhrakant Sethi & Ayush Singh — B.Tech CSE, Thapar Institute of Engineering and Technology, Patiala
+Subhrakant Sethi & Ayush Singh — Thapar Institute of Engineering and Technology, Patiala
+
+> **Conference paper (AIDL-HCSY 2027, Paper ID 313):** All evaluation scripts (`evaluation/eval_quality_policies.py`, `evaluation/eval_real_quality.py`, `evaluation/site_calibrate_quality.py`, `evaluation/threshold_overlap.py`, `evaluation/make_figures.py`) and the result CSVs behind **Table I** and **Fig. 3 / Fig. 4** (`results/quality_policy_*.csv`, `results/real_quality_*.csv`) are now on `main` as well as the [`paper/robustness`](https://github.com/AyShCXR/ayshcxr-model/tree/paper/robustness) branch cited in the paper. See **[Reproducing the Paper](#paper-quality-conditioned-per-finding-abstention-aidl-hcsy-2027)** below.
 
 ---
 
@@ -14,22 +16,72 @@ It runs entirely offline. No image leaves the device.
 
 ## What makes it different
 
-Most chest X-ray systems report every finding with a confidence score. This one **measures whether it can actually detect each finding, and refuses to report the ones it cannot.**
+Most chest X-ray systems report every finding with a confidence score, or abstain only when the *model* is uncertain. AyShCXR separates two distinct failure modes:
 
-Of 21 findings analysed, **14 met a validation bar of AUC ≥ 0.70 and are reported as diagnoses. Five are deliberately withheld**, with an explanation shown to the clinician:
+1. **Film-level technical faults (the AIDL-HCSY 2027 paper's method — quality-conditioned per-finding abstention):** Before reporting a positive finding, a lightweight image-statistics module checks each radiograph for **rotation**, **over/under-exposure**, and **blur** (calibrated on unlabeled local training films) and withholds *only* positive calls for the findings that the detected fault physically corrupts (`"cannot confirm on this film"`), leaving unaffected findings intact.
+2. **Dataset-level finding suppression (in the standalone web app):** In the offline clinical web interface (`core/app.py`), findings that failed to reach an overall validation bar of AUC ≥ 0.70 across 21 candidate labels (14 retained, 5 withheld) are also suppressed rather than shown as diagnoses:
 
 > *"This X-ray shows a pattern that may indicate Pleural Thickening, but AyShCXR cannot assess it reliably. In our validation it performed no better than chance (AUC 0.50 on 146 tested cases), so we do not report it as a diagnosis. Please have a doctor review this film."*
 
+## Paper: Quality-Conditioned Per-Finding Abstention (AIDL-HCSY 2027)
+
+Technical faults on rural radiographs (rotation, bad exposure, motion blur) can manufacture false positives on which all ensemble members confidently agree, causing uncertainty-only selective prediction to miss them. Our training-free policy combines ensemble uncertainty (within-model MC-dropout spread + between-model spread across the 4-model ensemble) with a fixed **fault-to-finding map** and withholds unsupported **positive** calls (`Combined, positive`).
+
+- **Controlled degradations (Table I & policy curve, held-out Pile B = 198 NIH test films, 556 degradation-induced errors):** At **90.7%** coverage, `Combined, positive` catches **201 / 556 (36.2%)** induced errors versus **22 / 556 (4.0%)** for uncertainty-ranked abstention at matched coverage, lowering residual risk among reported findings from **0.233 to 0.212** (Δ = −0.021, 95% film-bootstrap CI `[−0.025, −0.017]`) while withholding **6.0%** of findings on clean films.
+- **Real NIH radiographs (Fig. 4 / `paper/figs/fig_real_pa.pdf`, 25,176 test films after excluding the 420 threshold-tuning overlap films):** On PA views, significant AUC drops on flagged vs. clean films concentrate in the pre-specified fault-to-finding pairs (**5 / 12** mapped vs. **1 / 26** unmapped pairs; one-sided Fisher *p* = 0.008).
+
+### Reproducing Table I and the paper figures
+
+All summary tables and raw per-film evaluation caches are committed in `results/` (no model weights or 44 GB image downloads needed to verify the numbers and regenerate the plots):
+
+- `results/quality_policy_records_site_summary.csv` — exact rows of **Table I** (`split == "B"`), plus Pile A (`split == "A"`) and pooled (`split == "ALL"`).
+- `results/quality_policy_records_site.csv` (`results/quality_policy_records.csv` for uncalibrated VinDr cutoffs) — per-film, per-fault ensemble probabilities, uncertainties, and quality severities.
+- `results/real_quality_summary_site.csv` (`results/real_quality_summary.csv` for VinDr cutoffs) — per-finding, per-check clean vs. flagged AUCs and 95% patient-bootstrap CIs behind **Fig. 4** (`paper/figs/fig_real_pa.pdf`).
+- `results/real_quality_checks_site.csv` & `results/real_quality_preds.csv` — per-film quality flags and 4-model ensemble predictions across the NIH test split.
+- `results/quality_thresholds_nih.json` — site-calibrated quality percentile thresholds derived from unlabeled NIH `train_val` films.
+
+**1. Instant offline reproduction from committed caches (CPU, runs in seconds):**
+
+```bash
+# Recompute Table I, per-fault breakdown, and 1000-rep film-bootstrap 95% CIs
+python evaluation/eval_quality_policies.py --cache results/quality_policy_records_site.csv --analyze-only
+
+# Regenerate the paper figures (policy curve + real-film PA/AP AUC-drop plots -> paper/figs/)
+python evaluation/make_figures.py --policy-cache results/quality_policy_records_site.csv --real results/real_quality_summary_site.csv
+```
+
+**2. Full end-to-end regeneration from raw NIH ChestX-ray14 images and the 4 model checkpoints:**
+
+```bash
+# Verify the 420 threshold-tuning films excluded from the 25,596 official NIH test films (= 25,176)
+python evaluation/threshold_overlap.py
+
+# Calibrate quality percentile thresholds on unlabeled NIH train_val films
+python evaluation/site_calibrate_quality.py
+
+# Controlled degradations (GPU pass + site-calibrated quality re-scoring -> Table I)
+python evaluation/eval_quality_policies.py --n 300
+python evaluation/eval_quality_policies.py --requality results/quality_thresholds_nih.json
+
+# Real-film evaluation across 25,176 NIH test films (-> Fig. 4 summary CSV)
+python evaluation/eval_real_quality.py --stage quality --thresholds results/quality_thresholds_nih.json
+python evaluation/eval_real_quality.py --stage predict
+python evaluation/eval_real_quality.py --stage analyze --thresholds results/quality_thresholds_nih.json
+```
+
 ## Results
 
-**Models** — three architectures trained on ~300,000 radiographs (CheXpert Plus, NIH ChestX-ray14) with patient-level splits:
+**Ensemble models** — the paper combines **four** frozen classifiers across CheXpert Plus (`impression_fixed` labels) and NIH ChestX-ray14 (`core/disease_ontology.py`, `results/CheXpert_Model_Comparison.csv`) with patient-level splits:
 
-| Model | Test AUC |
-|---|---|
-| DenseNet-121 | 0.8281 |
-| Rad-DINO (ViT) | 0.8238 |
-| EfficientNet-B4 | 0.8226 |
-| **Ensemble** | **0.838** |
+| Model | Trained on | Val AUC | Held-out Test AUC |
+|---|---|---|---|
+| DenseNet-121 (dual GAP+GMP pooling) | CheXpert Plus | 0.8281 | 0.8273 |
+| RAD-DINO (ViT) | CheXpert Plus | 0.8238 | 0.8208 |
+| EfficientNet-B4 (dual GAP+GMP pooling) | CheXpert Plus | 0.8226 | 0.8199 |
+| *3-model CheXpert ensemble* | *CheXpert Plus* | *0.8401* | *0.8377* |
+| DenseNet-121 (NIH member) | NIH ChestX-ray14 | — | 0.8031 |
+
+*(All four models above are merged by canonical finding name with weights proportional to validation/member AUC and calibrated via per-finding temperature scaling.)*
 
 **External validation** — zero-shot on NIH, never seen in training: **0.809 AUC** across the 7 shared findings.
 
@@ -65,12 +117,14 @@ Quantisation shifts probabilities by 0.033 on average; the top finding changes o
 ## Layout
 
 ```
-core/          the running system (13 files)
+core/          the running system, quality checker, uncertainty & abstention logic
 training/      model training scripts
-evaluation/    AUC, cross-validation, cross-dataset evaluation
+evaluation/    paper evaluation scripts (eval_quality_policies.py, eval_real_quality.py,
+               site_calibrate_quality.py, threshold_overlap.py, make_figures.py) & CV
 reports/       verification, threshold tuning, ONNX export
 data_prep/     dataset preparation
-results/       calibration, thresholds, baselines (required at runtime)
+results/       paper summary/record CSVs, calibration, thresholds & baselines
+paper/         LaTeX source and generated vector figures
 docs/          project reports
 run_tests.py   27-test suite
 ```
